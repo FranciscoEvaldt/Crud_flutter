@@ -1,0 +1,13 @@
+-- Tabela cadastro
+CREATE TABLE IF NOT EXISTS cadastro (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    numero INTEGER NOT NULL UNIQUE CHECK(numero > 0)
+);
+
+-- Tabela log
+CREATE TABLE IF NOT EXISTS log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    operacao TEXT NOT NULL,
+    datahora TEXT NOT NULL
+);
