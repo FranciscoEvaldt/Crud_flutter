@@ -68,7 +68,6 @@ class DashboardPageState extends State<DashboardPage> {
     String nome = _nomeController.text.trim();
     int? numero = int.tryParse(_numeroController.text.trim());
 
-    // Validação de campos obrigatórios
     if (nome.isEmpty || numero == null || numero <= 0) {
       _mostrarErro('Preencha todos os campos corretamente e número deve ser maior que 0.');
       return;
