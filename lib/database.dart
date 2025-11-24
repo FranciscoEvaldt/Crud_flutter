@@ -1,69 +1,96 @@
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:path/path.dart';
-import 'dart:io';
+import 'package:postgres/postgres.dart';
+
+class DatabaseConfig {
+  static Future<PostgreSQLConnection> connect() async {
+    final conn = PostgreSQLConnection(
+      'localhost',
+      5433,        
+      'test_cervante', 
+      username: 'postgres',
+      password: '2450',
+    );
+
+    await conn.open();
+    return conn;
+  }
+}
 
 class DatabaseHelper {
-  static late Database db;
-
-  static Future<void> init() async {
-    sqfliteFfiInit();
-    var databaseFactory = databaseFactoryFfi;
-
-    String dbPath = join(Directory.current.path, 'app.db');
-    db = await databaseFactory.openDatabase(dbPath);
-
-    await _createTables();
-  }
-
-  static Future<void> _createTables() async {
-    
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS cadastro (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nome TEXT NOT NULL,
-        numero INTEGER NOT NULL UNIQUE CHECK(numero > 0)
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        operacao TEXT NOT NULL,
-        datahora TEXT NOT NULL
-      )
-    ''');
-  }
-
   static Future<void> inserirCadastro(String nome, int numero) async {
-    await db.insert('cadastro', {
-      'nome': nome,
-      'numero': numero,
-    });
-    await _inserirLog('Insert');
+    if (nome.trim().isEmpty || numero <= 0) {
+      throw Exception('Todos os campos são obrigatórios e número deve ser > 0.');
+    }
+
+    final conn = await DatabaseConfig.connect();
+
+    var result = await conn.query(
+      'SELECT id FROM cadastro WHERE numero = @numero',
+      substitutionValues: {'numero': numero},
+    );
+    if (result.isNotEmpty) {
+      await conn.close();
+      throw Exception('Número já existe!');
+    }
+
+    await conn.query(
+      'INSERT INTO cadastro (nome, numero) VALUES (@nome, @numero)',
+      substitutionValues: {
+        'nome': nome,
+        'numero': numero,
+      },
+    );
+
+    await conn.close();
   }
 
   static Future<void> atualizarCadastro(int id, String nome, int numero) async {
-    await db.update('cadastro', {'nome': nome, 'numero': numero}, where: 'id = ?', whereArgs: [id]);
-    await _inserirLog('Update');
+    if (nome.trim().isEmpty || numero <= 0) {
+      throw Exception('Todos os campos são obrigatórios e número deve ser > 0.');
+    }
+
+    final conn = await DatabaseConfig.connect();
+
+    var result = await conn.query(
+      'SELECT id FROM cadastro WHERE numero = @numero AND id != @id',
+      substitutionValues: {'numero': numero, 'id': id},
+    );
+    if (result.isNotEmpty) {
+      await conn.close();
+      throw Exception('Número já existe!');
+    }
+
+    await conn.query(
+      'UPDATE cadastro SET nome=@nome, numero=@numero WHERE id=@id',
+      substitutionValues: {'nome': nome, 'numero': numero, 'id': id},
+    );
+
+    await conn.close();
   }
 
   static Future<void> deletarCadastro(int id) async {
-    await db.delete('cadastro', where: 'id = ?', whereArgs: [id]);
-    await _inserirLog('Delete');
+    final conn = await DatabaseConfig.connect();
+
+    await conn.query(
+      'DELETE FROM cadastro WHERE id=@id',
+      substitutionValues: {'id': id},
+    );
+
+    await conn.close();
   }
 
   static Future<List<Map<String, dynamic>>> listarCadastros() async {
-    return await db.query('cadastro', orderBy: 'id DESC');
-  }
+    final conn = await DatabaseConfig.connect();
 
-  static Future<void> _inserirLog(String operacao) async {
-    await db.insert('log', {
-      'operacao': operacao,
-      'datahora': DateTime.now().toIso8601String(),
-    });
-  }
+    var results = await conn.query('SELECT * FROM cadastro ORDER BY id DESC');
 
-  static Future<List<Map<String, dynamic>>> listarLogs() async {
-    return await db.query('log', orderBy: 'id DESC');
+    await conn.close();
+
+    return results.map((row) {
+      return {
+        'id': row[0],
+        'nome': row[1],
+        'numero': row[2],
+      };
+    }).toList();
   }
 }
